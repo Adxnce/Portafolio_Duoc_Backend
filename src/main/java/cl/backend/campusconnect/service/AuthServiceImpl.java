@@ -15,8 +15,10 @@ import org.springframework.stereotype.Service;
 import cl.backend.campusconnect.dto.AuthResponseDTO;
 import cl.backend.campusconnect.dto.LoginRequestDTO;
 import cl.backend.campusconnect.dto.RegisterRequestDTO;
+import cl.backend.campusconnect.model.ProfileEntity;
 import cl.backend.campusconnect.model.SecurityUser;
 import cl.backend.campusconnect.model.UserEntity;
+import cl.backend.campusconnect.repository.ProfileRepository;
 import cl.backend.campusconnect.repository.SecurityUserRepository;
 import cl.backend.campusconnect.repository.UserRepository;
 import jakarta.transaction.Transactional;
@@ -38,6 +40,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Autowired
     private SecurityUserRepository securityUserRepository;
+
+    @Autowired
+    private ProfileRepository profileRepository;
 
     @Override
     public ResponseEntity<?> login(LoginRequestDTO request) {
@@ -148,7 +153,15 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public ResponseEntity<?> register(RegisterRequestDTO request) {
+    public ResponseEntity<?> register(RegisterRequestDTO request, String role) {
+
+        // Validar rol
+        java.util.Set<String> rolesPermitidos = java.util.Set.of("USER", "TEACHER", "MODERATOR", "ADMIN");
+        if (role == null || !rolesPermitidos.contains(role.toUpperCase())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Rol inválido. Los roles permitidos son: USER, TEACHER, MODERATOR, ADMIN"));
+        }
+        String roleFinal = role.toUpperCase();
 
         // Validar política de contraseña
         if (request.getPassword() == null || !PASSWORD_POLICY.matcher(request.getPassword()).matches()) {
@@ -173,13 +186,21 @@ public class AuthServiceImpl implements AuthService {
                 .name(request.getName())
                 .lastName(request.getLastName())
                 .password(passwordEncoded)
-                .role(request.getRole())
+                .role(roleFinal)
                 .state(true)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
 
         userRepository.save(user);
+
+        // Crear perfil automáticamente al registrar
+        ProfileEntity profile = ProfileEntity.builder()
+                .idUser(user.getId())
+                .firstName(request.getName())
+                .lastName(request.getLastName())
+                .build();
+        profileRepository.save(profile);
 
         // Crear o actualizar SecurityUser
         OffsetDateTime expirationDate = now.plusMonths(2);

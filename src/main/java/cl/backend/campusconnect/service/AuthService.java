@@ -9,6 +9,6 @@ public interface AuthService {
 
     ResponseEntity<?> login(LoginRequestDTO request);
 
-    ResponseEntity<?> register(RegisterRequestDTO request);
+    ResponseEntity<?> register(RegisterRequestDTO request, String role);
 
 }

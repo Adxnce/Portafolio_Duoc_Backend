@@ -28,9 +28,15 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @Operation(summary = "Registro de usuario", description = "Registrar un nuevo usuario")
-    public ResponseEntity<?> register(@RequestBody RegisterRequestDTO request) {
-        return authService.register(request);
+    @Operation(summary = "Registro de estudiante", description = "Registro público — crea un usuario con rol USER")
+    public ResponseEntity<?> registerUser(@RequestBody RegisterRequestDTO request) {
+        return authService.register(request, "USER");
+    }
+
+    @PostMapping("/register/staff")
+    @Operation(summary = "Registro de staff", description = "Solo ADMIN — crea un usuario con rol TEACHER, MODERATOR o ADMIN")
+    public ResponseEntity<?> registerStaff(@RequestBody RegisterRequestDTO request) {
+        return authService.register(request, request.getRole());
     }
 
 }
