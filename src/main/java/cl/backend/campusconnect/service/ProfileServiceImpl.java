@@ -1,5 +1,7 @@
 package cl.backend.campusconnect.service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,9 +12,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
+import cl.backend.campusconnect.dto.AbilityProfileResponseDTO;
+import cl.backend.campusconnect.dto.AvailabilityRequestDTO;
 import cl.backend.campusconnect.dto.ProfileRequestDTO;
 import cl.backend.campusconnect.dto.ProfileResponseDTO;
+import cl.backend.campusconnect.dto.ProfileSearchResponseDTO;
 import cl.backend.campusconnect.model.ProfileEntity;
+import cl.backend.campusconnect.repository.ProfileAbilityFlat;
 import cl.backend.campusconnect.repository.ProfileRepository;
 import cl.backend.campusconnect.repository.UserRepository;
 
@@ -116,6 +122,62 @@ public class ProfileServiceImpl implements ProfileService {
         }
         profileRepository.deleteById(id);
         return ResponseEntity.ok(Map.of("message", "Perfil eliminado correctamente"));
+    }
+
+    @Override
+    public ResponseEntity<?> updateAvailability(Integer id, AvailabilityRequestDTO request) {
+        Optional<ProfileEntity> profileOpt = profileRepository.findById(id);
+        if (profileOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Perfil no encontrado"));
+        }
+
+        if (request.getAvailability() == null || request.getAvailability().isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "El campo availability es obligatorio"));
+        }
+
+        ProfileEntity profile = profileOpt.get();
+        profile.setAvailability(request.getAvailability());
+        profileRepository.save(profile);
+        return ResponseEntity.ok(toResponseDTO(profile));
+    }
+
+    @Override
+    public ResponseEntity<?> searchProfiles(Integer abilityId, String availability) {
+        if (abilityId == null && (availability == null || availability.isBlank())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "Debe proporcionar al menos un criterio de búsqueda: abilityId o availability"));
+        }
+
+        String availabilityParam = (availability == null || availability.isBlank()) ? null : availability;
+
+        List<ProfileAbilityFlat> flatResults = profileRepository.searchProfiles(abilityId, availabilityParam);
+
+        Map<Integer, ProfileSearchResponseDTO> grouped = new LinkedHashMap<>();
+        for (ProfileAbilityFlat row : flatResults) {
+            grouped.computeIfAbsent(row.getProfileId(), pid -> ProfileSearchResponseDTO.builder()
+                    .id(row.getProfileId())
+                    .userId(row.getUserId())
+                    .firstName(row.getFirstName())
+                    .lastName(row.getLastName())
+                    .academicDescription(row.getAcademicDescription())
+                    .availability(row.getAvailability())
+                    .portfolioLink(row.getPortfolioLink())
+                    .abilities(new ArrayList<>())
+                    .build());
+
+            if (row.getAbilityId() != null) {
+                grouped.get(row.getProfileId()).getAbilities().add(
+                        AbilityProfileResponseDTO.builder()
+                                .abilityId(row.getAbilityId())
+                                .abilityName(row.getAbilityName())
+                                .level(row.getLevel())
+                                .build());
+            }
+        }
+
+        return ResponseEntity.ok(new ArrayList<>(grouped.values()));
     }
 
     private ProfileResponseDTO toResponseDTO(ProfileEntity profile) {
